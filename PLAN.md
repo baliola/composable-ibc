@@ -26,6 +26,13 @@ Invalid params: invalid length 48, expected a (both 0x-prefixed or not) hex stri
 ```
 This was thrown by the chain RPC while submitting an extrinsic, which suggests the account ID/signature type expected by the runtime does not match what Hyperspace is sending.
 
+### Signer debug output (after adding logs)
+The new signer logs show Hyperspace is still producing **32-byte** account IDs (SS58), which confirms it’s still using the `DefaultConfig` (AccountId32), not an EVM/AccountId20 config:
+```
+relayer signer account: len=32, hex=0x...
+relayer signer ss58=...
+```
+
 ### Root cause hypothesis
 The EVM template runtime uses **AccountId20 (H160)**, but Hyperspace’s parachain adapter returns an **SS58** address string in its `KeyProvider` implementation. For AccountId20 chains, the RPC expects a 20-byte hex string, not SS58. Hence the “invalid length 48” error.
 
@@ -46,6 +53,28 @@ If you want me to keep that patch, I can leave it in place; otherwise I can reve
 - Zombienet runs successfully.
 - Hyperspace relayer starts but cannot proceed to `create-clients` due to invalid account format.
 - I stopped short of `create-connection` / `create-channel` since client creation failed.
+
+### Metadata/Subxt work (for EVM template config)
+To fix the AccountId20 mismatch, I tried generating a **new Subxt config** from the EVM template runtime metadata:
+- Generated `utils/subxt/generated/src/evm_template/*` using the codegen tool.
+- Needed a patch to `subxt-codegen` to handle `BinaryHeap` in metadata.
+- Added a vendor override in `composable-ibc/Cargo.toml` to use the patched `subxt-codegen` and `subxt-metadata`.
+- Updated the codegen CLI to allow **parachain wasm + relay WS** (mixed sources), so we can generate from the local wasm.
+
+**Blocker:** The generated metadata **does not include the IBC pallet** (no `Ibc`, no `pallet_ibc`, no `TransferParams`), even when using the local `evm_runtime_template.wasm`. That means the current wasm (and likely the running node) does **not** include the IBC pallet, so Hyperspace cannot work against it yet.
+
+I attempted to rebuild the EVM runtime wasm with:
+```
+cargo build -p evm-runtime-template --release
+```
+but the wasm build failed with:
+```
+cannot find macro `format` in this scope
+use of undeclared type `String`
+```
+in `sp-authority-discovery` during the wasm build step.
+
+Until the wasm rebuild is fixed and the runtime metadata includes the IBC pallet, the new Subxt config can’t be wired in.
 
 ## 0) Quick context
 - Hyperspace docs: `composable-ibc/hyperspace/GUIDE.md` and `composable-ibc/hyperspace/README.md`

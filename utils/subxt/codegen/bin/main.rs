@@ -65,31 +65,29 @@ fn format_uri(uri: Uri) -> anyhow::Result<Uri> {
 async fn main() -> Result<(), anyhow::Error> {
 	let mut cli = Cli::parse();
 
-	if let Some((parachain_wasm, relaychain_wasm)) = cli.parachain_wasm.zip(cli.relaychain_wasm) {
-		let runtimes = vec![(parachain_wasm, "parachain"), (relaychain_wasm, "relaychain")];
-		for (wasm_file, runtime) in runtimes {
+	cli.relay_url = format_uri(cli.relay_url)?;
+	cli.para_url = format_uri(cli.para_url)?;
+
+	let runtimes = [
+		("relaychain", cli.relaychain_wasm, cli.relay_url),
+		("parachain", cli.parachain_wasm, cli.para_url),
+	];
+
+	for (runtime, wasm, url) in runtimes {
+		let metadata = if let Some(wasm_file) = wasm {
 			let source = FromStr::from_str(wasm_file.as_path().to_str().unwrap()).unwrap();
 			let testbed = WasmTestBed::new(&source).expect("wasm file should be loaded");
-			let metadata = testbed.runtime_metadata_prefixed().encode();
-			let code = codegen(&mut &metadata[..])?;
-			let path = cli.path.join(format!("{runtime}.rs"));
-			tokio::fs::write(&path, &code).await?;
-		}
-	} else {
-		cli.relay_url = format_uri(cli.relay_url)?;
-		cli.para_url = format_uri(cli.para_url)?;
-
-		let runtimes = [(cli.relay_url, "relaychain"), (cli.para_url, "parachain")];
-
-		for (url, runtime) in runtimes {
+			testbed.runtime_metadata_prefixed().encode()
+		} else {
 			let url_str = url.to_string();
-			let metadata = fetch_metadata_ws(&url_str)
+			fetch_metadata_ws(&url_str)
 				.await
-				.map_err(|e| anyhow!("Failed to fetch metadata from {}: {}", url_str, e))?;
-			let code = codegen(&mut &metadata[..])?;
-			let path = cli.path.join(format!("{runtime}.rs"));
-			tokio::fs::write(&path, &code).await?;
-		}
+				.map_err(|e| anyhow!("Failed to fetch metadata from {}: {}", url_str, e))?
+		};
+
+		let code = codegen(&mut &metadata[..])?;
+		let path = cli.path.join(format!("{runtime}.rs"));
+		tokio::fs::write(&path, &code).await?;
 	}
 
 	Ok(())

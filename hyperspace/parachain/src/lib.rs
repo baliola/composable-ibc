@@ -65,12 +65,13 @@ use pallet_ibc::light_clients::{AnyClientState, AnyConsensusState, HostFunctions
 use pallet_mmr_primitives::Proof;
 use primitives::{CommonClientState, KeyProvider};
 use sc_keystore::LocalKeystore;
-use sp_core::{ecdsa, ed25519, sr25519, Bytes, Pair, H256};
+use sp_core::{crypto::Ss58Codec, ecdsa, ed25519, sr25519, Bytes, Pair, H256};
 use sp_keystore::KeystorePtr;
 use sp_runtime::{
 	traits::{IdentifyAccount, One, Verify},
 	KeyTypeId, MultiSignature, MultiSigner,
 };
+use hex;
 use ss58_registry::Ss58AddressFormat;
 use subxt::{
 	config::{Header as HeaderT, Header},
@@ -236,6 +237,21 @@ where
 				.public()
 				.into(),
 		};
+		let account = public_key.clone().into_account();
+		let account_bytes: &[u8] = account.as_ref();
+		log::info!(
+			target: "hyperspace",
+			"relayer signer account: len={}, hex=0x{}",
+			account_bytes.len(),
+			hex::encode(account_bytes)
+		);
+		if account_bytes.len() == 32 {
+			log::info!(
+				target: "hyperspace",
+				"relayer signer ss58={}",
+				account.to_ss58check_with_version(Ss58AddressFormat::from(config.ss58_version))
+			);
+		}
 
 		key_store
 			.insert(key_type_id, &*config.private_key, public_key.as_ref())

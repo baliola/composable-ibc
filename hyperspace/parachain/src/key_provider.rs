@@ -20,12 +20,14 @@ use std::str::FromStr;
 
 impl<T: light_client_common::config::Config> KeyProvider for ParachainClient<T> {
 	fn account_id(&self) -> ibc::signer::Signer {
-		let hex_string = self
-			.public_key
-			.clone()
-			.into_account()
-			.to_ss58check_with_version(self.ss58_version);
+		let account = self.public_key.clone().into_account();
+		let account_bytes: &[u8] = account.as_ref();
+		let account_str = if account_bytes.len() == 32 {
+			account.to_ss58check_with_version(self.ss58_version)
+		} else {
+			format!("0x{}", hex::encode(account_bytes))
+		};
 
-		ibc::signer::Signer::from_str(&hex_string).expect("Account Id should be valid")
+		ibc::signer::Signer::from_str(&account_str).expect("Account Id should be valid")
 	}
 }

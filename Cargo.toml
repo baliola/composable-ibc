@@ -54,8 +54,8 @@ members = [
 jsonrpsee = { version = "0.16.3" }
 
 [patch."https://github.com/paritytech/subxt"]
-subxt-codegen = { path = "../.vendor/subxt/codegen" }
-subxt-metadata = { path = "../.vendor/subxt/metadata" }
+subxt-codegen = { path = "vendor/subxt/codegen" }
+subxt-metadata = { path = "vendor/subxt/metadata" }
 
 [patch."https://github.com/paritytech/substrate"]
 sc-executor = { git = "https://github.com/paritytech//substrate.git", branch = "polkadot-v0.9.43" }

@@ -30,6 +30,7 @@ pub struct HostConsensusProof {
 	pub header: Vec<u8>,
 	pub extrinsic: Vec<u8>,
 	pub extrinsic_proof: Vec<Vec<u8>>,
+	pub extrinsic_index: u32,
 	pub code_id: Option<Vec<u8>>,
 }
 
@@ -229,9 +230,7 @@ where
 			let proof = &*connection_proof.extrinsic_proof;
 			let extrinsic_root = <[u8; 32]>::try_from(header.extrinsics_root().as_ref())
 				.expect("header has been verified; qed");
-			// Timestamp extrinsic should be the first inherent and hence the first extrinsic
-			// https://github.com/paritytech/substrate/blob/d602397a0bbb24b5d627795b797259a44a5e29e9/primitives/trie/src/lib.rs#L99-L101
-			let key = codec::Compact(0u32).encode();
+			let key = codec::Compact(connection_proof.extrinsic_index).encode();
 			sp_trie::verify_trie_proof::<LayoutV0<BlakeTwo256>, _, _, _>(
 				&H256::from(extrinsic_root),
 				proof,

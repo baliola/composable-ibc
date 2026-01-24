@@ -82,6 +82,8 @@ message ParachainHeaderProofs {
   bytes extrinsic = 2;
   // Timestamp extrinsic proof for previously proven parachain header.
   repeated bytes extrinsic_proof = 3;
+  // Index of the timestamp extrinsic in the parachain block extrinsics list.
+  uint32 extrinsic_index = 4;
 }
 
 // ConsensusState defines the consensus state from Tendermint.

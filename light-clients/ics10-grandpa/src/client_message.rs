@@ -107,12 +107,21 @@ impl TryFrom<RawHeader> for Header {
 				} else {
 					Err(anyhow!("Invalid hash type with length: {}", header.relay_hash.len()))?
 				};
-				let proto::ParachainHeaderProofs { state_proof, extrinsic_proof, extrinsic } =
+				let proto::ParachainHeaderProofs {
+					state_proof,
+					extrinsic_proof,
+					extrinsic,
+					extrinsic_index,
+				} =
 					header
 						.parachain_header
 						.ok_or_else(|| anyhow!("Parachain header is required!"))?;
-				let parachain_header_proofs =
-					ParachainHeaderProofs { state_proof, extrinsic, extrinsic_proof };
+				let parachain_header_proofs = ParachainHeaderProofs {
+					state_proof,
+					extrinsic,
+					extrinsic_proof,
+					extrinsic_index,
+				};
 				Ok((block, parachain_header_proofs))
 			})
 			.collect::<Result<_, Error>>()?;
@@ -149,6 +158,7 @@ impl From<Header> for RawHeader {
 					state_proof: parachain_header_proofs.state_proof,
 					extrinsic: parachain_header_proofs.extrinsic,
 					extrinsic_proof: parachain_header_proofs.extrinsic_proof,
+					extrinsic_index: parachain_header_proofs.extrinsic_index,
 				}),
 			})
 			.collect();

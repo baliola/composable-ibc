@@ -146,7 +146,11 @@ async fn test_continuous_update_of_beefy_client() {
 			.await
 			.unwrap();
 
-		let TimeStampExtWithProof { ext: timestamp_extrinsic, proof: extrinsic_proof } =
+		let TimeStampExtWithProof {
+			ext: timestamp_extrinsic,
+			proof: extrinsic_proof,
+			index: extrinsic_index,
+		} =
 			fetch_timestamp_extrinsic_with_proof(&client_wrapper.para_client, block_hash)
 				.await
 				.unwrap();
@@ -161,6 +165,7 @@ async fn test_continuous_update_of_beefy_client() {
 			heads_leaf_index: 0,
 			heads_total_count: 0,
 			extrinsic_proof,
+			extrinsic_index,
 			timestamp_extrinsic,
 		};
 
@@ -254,6 +259,7 @@ async fn test_continuous_update_of_beefy_client() {
 						heads_leaf_index: header.heads_leaf_index,
 						heads_total_count: header.heads_total_count,
 						extrinsic_proof: header.extrinsic_proof,
+						extrinsic_index: header.extrinsic_index,
 						timestamp_extrinsic: header.timestamp_extrinsic,
 					})
 					.collect(),

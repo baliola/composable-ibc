@@ -111,7 +111,12 @@ where
 		let relay_chain_header =
 			headers.header(&hash).expect("Headers have been checked by AncestryChain; qed");
 
-		let ParachainHeaderProofs { extrinsic_proof, extrinsic, state_proof } = proofs;
+		let ParachainHeaderProofs {
+			extrinsic_proof,
+			extrinsic,
+			state_proof,
+			extrinsic_index,
+		} = proofs;
 		let proof = StorageProof::new(state_proof);
 		let key = parachain_header_storage_key(client_state.para_id);
 		// verify patricia-merkle state proofs
@@ -126,9 +131,8 @@ where
 		.ok_or_else(|| anyhow!("Invalid proof, parachain header not found"))?;
 		let parachain_header = H::decode(&mut &header[..])?;
 		para_heights.push(parachain_header.number().clone().into());
-		// Timestamp extrinsic should be the first inherent and hence the first extrinsic
-		// https://github.com/paritytech/substrate/blob/d602397a0bbb24b5d627795b797259a44a5e29e9/primitives/trie/src/lib.rs#L99-L101
-		let key = codec::Compact(0u64).encode();
+		// Verify the timestamp extrinsic proof using its recorded index.
+		let key = codec::Compact(extrinsic_index).encode();
 		// verify extrinsic proof for timestamp extrinsic
 		sp_trie::verify_trie_proof::<LayoutV0<Host::BlakeTwo256>, _, _, _>(
 			parachain_header.extrinsics_root(),

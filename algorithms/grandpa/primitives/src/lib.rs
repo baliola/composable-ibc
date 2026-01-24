@@ -83,6 +83,8 @@ pub struct ParachainHeaderProofs {
 	pub extrinsic: Vec<u8>,
 	/// Timestamp extrinsic proof for previously proven parachain header.
 	pub extrinsic_proof: Vec<Vec<u8>>,
+	/// Index of the timestamp extrinsic in the parachain block extrinsics list.
+	pub extrinsic_index: u32,
 }
 
 /// Parachain headers with a Grandpa finality proof.

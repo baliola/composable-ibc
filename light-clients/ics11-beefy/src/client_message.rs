@@ -91,6 +91,8 @@ pub struct ParachainHeader {
 	pub heads_total_count: u32,
 	/// Trie merkle proof of inclusion of the set timestamp extrinsic in header.extrinsic_root
 	pub extrinsic_proof: Vec<Vec<u8>>,
+	/// Index of the timestamp extrinsic in the parachain block extrinsics list.
+	pub extrinsic_index: u32,
 	/// this already encodes the actual extrinsic
 	pub timestamp_extrinsic: Vec<u8>,
 }
@@ -178,6 +180,7 @@ impl TryFrom<RawClientMessage> for ClientMessage {
 									heads_leaf_index: raw_para_header.heads_leaf_index,
 									heads_total_count: raw_para_header.heads_total_count,
 									extrinsic_proof: raw_para_header.extrinsic_proof,
+									extrinsic_index: raw_para_header.extrinsic_index,
 									timestamp_extrinsic: raw_para_header.timestamp_extrinsic,
 								})
 							})
@@ -378,6 +381,7 @@ impl From<ClientMessage> for RawClientMessage {
 								heads_total_count: para_header.heads_total_count,
 								extrinsic_proof: para_header.extrinsic_proof,
 								timestamp_extrinsic: para_header.timestamp_extrinsic,
+								extrinsic_index: para_header.extrinsic_index,
 							})
 							.collect();
 						ConsensusStateUpdateProof {

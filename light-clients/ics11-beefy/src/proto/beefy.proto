@@ -167,6 +167,9 @@ message ParachainHeader {
 
   // the actual timestamp extrinsic
   bytes timestamp_extrinsic = 7;
+
+  // index of the timestamp extrinsic in the parachain block extrinsics list
+  uint32 extrinsic_index = 8;
 }
 
 // Partial data for MmrLeaf

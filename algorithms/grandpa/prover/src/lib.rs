@@ -407,14 +407,23 @@ where
 						.map(|p| p.0)
 						.collect();
 
-					let TimeStampExtWithProof { ext: extrinsic, proof: extrinsic_proof } =
+					let TimeStampExtWithProof {
+						ext: extrinsic,
+						proof: extrinsic_proof,
+						index: extrinsic_index,
+					} =
 						fetch_timestamp_extrinsic_with_proof(
 							&client.para_client,
 							Some(para_header.hash()),
 						)
 						.await
 						.map_err(|err| anyhow!("Error fetching timestamp with proof: {err:?}"))?;
-					let proofs = ParachainHeaderProofs { state_proof, extrinsic, extrinsic_proof };
+					let proofs = ParachainHeaderProofs {
+						state_proof,
+						extrinsic,
+						extrinsic_proof,
+						extrinsic_index,
+					};
 					latest_para_height.fetch_max(u32::from(para_block_number), Ordering::SeqCst);
 					Ok(Some((H256::from(header.hash()), proofs)))
 				});

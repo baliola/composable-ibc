@@ -152,7 +152,11 @@ async fn test_continuous_update_of_grandpa_client() {
 		let block_hash =
 			prover.para_client.rpc().block_hash(Some(subxt_block_number)).await.unwrap();
 
-		let TimeStampExtWithProof { ext: timestamp_extrinsic, proof: extrinsic_proof } =
+		let TimeStampExtWithProof {
+			ext: timestamp_extrinsic,
+			proof: extrinsic_proof,
+			index: extrinsic_index,
+		} =
 			fetch_timestamp_extrinsic_with_proof(&prover.para_client, block_hash)
 				.await
 				.unwrap();
@@ -170,8 +174,12 @@ async fn test_continuous_update_of_grandpa_client() {
 			.map(|bytes| bytes.0)
 			.collect();
 
-		let header_proof =
-			ParachainHeaderProofs { state_proof, extrinsic: timestamp_extrinsic, extrinsic_proof };
+		let header_proof = ParachainHeaderProofs {
+			state_proof,
+			extrinsic: timestamp_extrinsic,
+			extrinsic_proof,
+			extrinsic_index,
+		};
 
 		let (_, consensus_state) = ConsensusState::from_header::<HostFunctionsManager>(
 			header_proof,

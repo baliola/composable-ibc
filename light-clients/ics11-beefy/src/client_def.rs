@@ -103,6 +103,7 @@ where
 							heads_leaf_index: header.heads_leaf_index,
 							heads_total_count: header.heads_total_count,
 							extrinsic_proof: header.extrinsic_proof,
+							extrinsic_index: header.extrinsic_index,
 							timestamp_extrinsic: header.timestamp_extrinsic,
 						})
 						.collect::<Vec<_>>();

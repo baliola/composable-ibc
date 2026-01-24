@@ -119,6 +119,8 @@ pub struct ParachainHeader {
 	/// Trie merkle proof of inclusion of the set timestamp extrinsic in header.extrinsic_root
 	/// this already encodes the actual extrinsic
 	pub extrinsic_proof: Vec<Vec<u8>>,
+	/// Index of the timestamp extrinsic in the parachain block extrinsics list.
+	pub extrinsic_index: u32,
 	/// Timestamp extrinsic
 	pub timestamp_extrinsic: Vec<u8>,
 }

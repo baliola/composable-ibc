@@ -388,6 +388,7 @@ where
 					heads_leaf_index: para_header.heads_leaf_index,
 					heads_total_count: para_header.heads_total_count,
 					extrinsic_proof: para_header.extrinsic_proof,
+					extrinsic_index: para_header.extrinsic_index,
 					timestamp_extrinsic: para_header.timestamp_extrinsic,
 				})
 			})

@@ -265,7 +265,11 @@ where
 			} = prove_parachain_headers(&para_headers, self.para_id)?;
 
 			let decoded_para_head = T::Header::decode(&mut &para_head[..])?;
-			let TimeStampExtWithProof { ext: timestamp_extrinsic, proof: extrinsic_proof } =
+			let TimeStampExtWithProof {
+				ext: timestamp_extrinsic,
+				proof: extrinsic_proof,
+				index: extrinsic_index,
+			} =
 				fetch_timestamp_extrinsic_with_proof(
 					&self.para_client,
 					Some(decoded_para_head.hash()),
@@ -284,6 +288,7 @@ where
 				heads_leaf_index,
 				heads_total_count,
 				extrinsic_proof,
+				extrinsic_index,
 				timestamp_extrinsic,
 			};
 

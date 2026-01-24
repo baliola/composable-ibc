@@ -570,6 +570,7 @@ where
 			header: header.encode(),
 			extrinsic: extrinsic_with_proof.ext,
 			extrinsic_proof: extrinsic_with_proof.proof,
+			extrinsic_index: extrinsic_with_proof.index,
 			code_id,
 		};
 		Ok(Some(host_consensus_proof.encode()))

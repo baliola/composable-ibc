@@ -189,6 +189,7 @@ where
 				state_proof: state_proof.clone(),
 				extrinsic: timestamp_extrinsic.clone(),
 				extrinsic_proof: extrinsic_proof.clone(),
+				extrinsic_index: 0,
 			},
 		);
 	}

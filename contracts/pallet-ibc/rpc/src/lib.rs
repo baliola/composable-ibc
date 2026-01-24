@@ -1641,29 +1641,31 @@ where
 		block_hash: Block::Hash,
 		ext_hash: Block::Hash,
 	) -> Result<IdentifiedClientState> {
-		let (block, event) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
+		let (block, events) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
 		let api = self.client.runtime_api();
 
-		match event {
-			Ok(IbcEvent::CreateClient { client_id, .. }) => {
-				let result: ibc_primitives::QueryClientStateResponse = api
-					.client_state(block.block.header().hash(), client_id.clone())
-					.ok()
-					.flatten()
-					.ok_or_else(|| runtime_error_into_rpc_error("client state to exist"))?;
+		let client_id = events.into_iter().find_map(|event| match event {
+			Ok(IbcEvent::CreateClient { client_id, .. }) => Some(client_id),
+			_ => None,
+		});
 
-				let client_state = AnyClientState::decode_vec(&result.client_state)
-					.map_err(|_| runtime_error_into_rpc_error("client state to be valid"))?;
-				Ok(IdentifiedClientState {
-					client_id: String::from_utf8(client_id).map_err(|_| {
-						runtime_error_into_rpc_error("client id should be valid utf8")
-					})?,
-					client_state: Some(client_state.into()),
-				})
-			},
-			_ =>
-				Err(runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")),
-		}
+		let client_id = client_id.ok_or_else(|| {
+			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
+		})?;
+
+		let result: ibc_primitives::QueryClientStateResponse = api
+			.client_state(block.block.header().hash(), client_id.clone())
+			.ok()
+			.flatten()
+			.ok_or_else(|| runtime_error_into_rpc_error("client state to exist"))?;
+
+		let client_state = AnyClientState::decode_vec(&result.client_state)
+			.map_err(|_| runtime_error_into_rpc_error("client state to be valid"))?;
+		Ok(IdentifiedClientState {
+			client_id: String::from_utf8(client_id)
+				.map_err(|_| runtime_error_into_rpc_error("client id should be valid utf8"))?,
+			client_state: Some(client_state.into()),
+		})
 	}
 
 	fn query_newly_created_connection(
@@ -1671,33 +1673,44 @@ where
 		block_hash: Block::Hash,
 		ext_hash: Block::Hash,
 	) -> Result<IdentifiedConnection> {
-		let (block, event) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
+		let (block, events) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
 
-		match event {
-			Ok(IbcEvent::OpenInitConnection { connection_id, client_id, .. }) => {
-				let connection_id =
-					connection_id.expect("connection id should exist after its creation");
-
-				let height = (*block.block.header().number()).try_into().map_err(|_| {
-					runtime_error_into_rpc_error("block number should be valid u64")
-				})?;
-				let connections: Vec<IdentifiedConnection> = self.query_connection_using_client(
-					height,
-					String::from_utf8(client_id).map_err(|_| {
-						runtime_error_into_rpc_error("client id should be valid utf8")
-					})?,
-				)?;
-				let connection = connections
-					.into_iter()
-					.find(|connection| connection.id.as_bytes() == connection_id)
-					.ok_or_else(|| {
-						runtime_error_into_rpc_error("connection should exist after its creation")
-					})?;
-				Ok(connection)
-			},
-			_ =>
-				Err(runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")),
+		let mut connection_id = None;
+		let mut client_id = None;
+		for event in events {
+			if let Ok(IbcEvent::OpenInitConnection { connection_id: cid, client_id: clid, .. }) =
+				event
+			{
+				connection_id = cid;
+				client_id = Some(clid);
+				break;
+			}
 		}
+
+		let connection_id = connection_id.ok_or_else(|| {
+			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
+		})?;
+		let client_id = client_id.ok_or_else(|| {
+			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
+		})?;
+
+		let connection_id = connection_id;
+
+		let height = (*block.block.header().number()).try_into().map_err(|_| {
+			runtime_error_into_rpc_error("block number should be valid u64")
+		})?;
+		let connections: Vec<IdentifiedConnection> = self.query_connection_using_client(
+			height,
+			String::from_utf8(client_id)
+				.map_err(|_| runtime_error_into_rpc_error("client id should be valid utf8"))?,
+		)?;
+		let connection = connections
+			.into_iter()
+			.find(|connection| connection.id.as_bytes() == connection_id)
+			.ok_or_else(|| {
+				runtime_error_into_rpc_error("connection should exist after its creation")
+			})?;
+		Ok(connection)
 	}
 
 	fn query_newly_created_channel(
@@ -1705,35 +1718,54 @@ where
 		block_hash: Block::Hash,
 		ext_hash: Block::Hash,
 	) -> Result<IdentifiedChannel> {
-		let (block, event) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
+		let (block, events) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
 
-		match event {
-			Ok(IbcEvent::OpenInitChannel { channel_id, port_id, connection_id, .. }) => {
-				let channel_id = channel_id.expect("channel should exist after its creation");
-
-				let height = (*block.block.header().number()).try_into().map_err(|_| {
-					runtime_error_into_rpc_error("block number should be valid u64")
-				})?;
-				let channels: QueryChannelsResponse = self.query_connection_channels(
-					height,
-					String::from_utf8(connection_id).map_err(|_| {
-						runtime_error_into_rpc_error("connection id should be valid utf8")
-					})?,
-				)?;
-				let channel = channels
-					.channels
-					.into_iter()
-					.find(|ch| {
-						ch.channel_id.as_bytes() == channel_id && ch.port_id.as_bytes() == port_id
-					})
-					.ok_or_else(|| {
-						runtime_error_into_rpc_error("connection should exist after its creation")
-					})?;
-				Ok(channel)
-			},
-			_ =>
-				Err(runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")),
+		let mut channel_id = None;
+		let mut port_id = None;
+		let mut connection_id = None;
+		for event in events {
+			if let Ok(IbcEvent::OpenInitChannel {
+				channel_id: chid,
+				port_id: pid,
+				connection_id: conn_id,
+				..
+			}) = event
+			{
+				channel_id = chid;
+				port_id = Some(pid);
+				connection_id = Some(conn_id);
+				break;
+			}
 		}
+
+		let channel_id = channel_id.ok_or_else(|| {
+			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
+		})?;
+		let port_id = port_id.ok_or_else(|| {
+			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
+		})?;
+		let connection_id = connection_id.ok_or_else(|| {
+			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
+		})?;
+
+		let channel_id = channel_id;
+
+		let height = (*block.block.header().number()).try_into().map_err(|_| {
+			runtime_error_into_rpc_error("block number should be valid u64")
+		})?;
+		let channels: QueryChannelsResponse = self.query_connection_channels(
+			height,
+			String::from_utf8(connection_id)
+				.map_err(|_| runtime_error_into_rpc_error("connection id should be valid utf8"))?,
+		)?;
+		let channel = channels
+			.channels
+			.into_iter()
+			.find(|ch| ch.channel_id.as_bytes() == channel_id && ch.port_id.as_bytes() == port_id)
+			.ok_or_else(|| {
+				runtime_error_into_rpc_error("connection should exist after its creation")
+			})?;
+		Ok(channel)
 	}
 
 	fn query_events(
@@ -1785,7 +1817,7 @@ where
 		&self,
 		block_hash: <Block as BlockT>::Hash,
 		ext_hash: <Block as BlockT>::Hash,
-	) -> Result<(SignedBlock<Block>, core::result::Result<IbcEvent, IbcError>)> {
+	) -> Result<(SignedBlock<Block>, Vec<core::result::Result<IbcEvent, IbcError>>)> {
 		let api = self.client.runtime_api();
 		let block = self.client.block(block_hash).ok().flatten().ok_or_else(|| {
 			runtime_error_into_rpc_error("[ibc_rpc]: failed to find block with provided hash")
@@ -1805,11 +1837,12 @@ where
 			.block_events(block.block.header().hash(), Some(ext_index as _))
 			.map_err(|_| runtime_error_into_rpc_error("[ibc_rpc]: failed to read block events"))?;
 
-		// There should be only one ibc event in this list in this case
-		let event = events
-			.get(0)
-			.ok_or_else(|| runtime_error_into_rpc_error("[ibc_rpc]: Could not find any ibc event"))?
-			.clone();
-		Ok((block, event))
+		if events.is_empty() {
+			return Err(runtime_error_into_rpc_error(
+				"[ibc_rpc]: Could not find any ibc event",
+			));
+		}
+
+		Ok((block, events))
 	}
 }

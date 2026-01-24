@@ -212,7 +212,7 @@ impl subxt::Config for EvmTemplateConfig {
 	type Hash = H256;
 	type Hasher = subxt::config::substrate::BlakeTwo256;
 	type AccountId = AccountId32;
-	type Address = sp_runtime::MultiAddress<Self::AccountId, u32>;
+	type Address = Self::AccountId;
 	type Header =
 		subxt::config::substrate::SubstrateHeader<u32, subxt::config::substrate::BlakeTwo256>;
 	type Signature = sp_runtime::MultiSignature;

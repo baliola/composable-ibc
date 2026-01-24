@@ -1644,10 +1644,20 @@ where
 		let (block, events) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
 		let api = self.client.runtime_api();
 
-		let client_id = events.into_iter().find_map(|event| match event {
+		let mut client_id = events.into_iter().find_map(|event| match event {
 			Ok(IbcEvent::CreateClient { client_id, .. }) => Some(client_id),
 			_ => None,
 		});
+
+		if client_id.is_none() {
+			let all_events = api
+				.block_events(block.block.header().hash(), None)
+				.map_err(|_| runtime_error_into_rpc_error("[ibc_rpc]: failed to read block events"))?;
+			client_id = all_events.into_iter().find_map(|event| match event {
+				Ok(IbcEvent::CreateClient { client_id, .. }) => Some(client_id),
+				_ => None,
+			});
+		}
 
 		let client_id = client_id.ok_or_else(|| {
 			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
@@ -1674,16 +1684,35 @@ where
 		ext_hash: Block::Hash,
 	) -> Result<IdentifiedConnection> {
 		let (block, events) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
+		let api = self.client.runtime_api();
 
 		let mut connection_id = None;
 		let mut client_id = None;
-		for event in events {
+		for event in events.iter() {
 			if let Ok(IbcEvent::OpenInitConnection { connection_id: cid, client_id: clid, .. }) =
 				event
 			{
-				connection_id = cid;
-				client_id = Some(clid);
+				connection_id = cid.clone();
+				client_id = Some(clid.clone());
 				break;
+			}
+		}
+
+		if connection_id.is_none() || client_id.is_none() {
+			let all_events = api
+				.block_events(block.block.header().hash(), None)
+				.map_err(|_| runtime_error_into_rpc_error("[ibc_rpc]: failed to read block events"))?;
+			for event in all_events {
+				if let Ok(IbcEvent::OpenInitConnection {
+					connection_id: cid,
+					client_id: clid,
+					..
+				}) = event
+				{
+					connection_id = cid;
+					client_id = Some(clid);
+					break;
+				}
 			}
 		}
 
@@ -1719,11 +1748,12 @@ where
 		ext_hash: Block::Hash,
 	) -> Result<IdentifiedChannel> {
 		let (block, events) = self.ibc_event_by_tx_id(block_hash, ext_hash)?;
+		let api = self.client.runtime_api();
 
 		let mut channel_id = None;
 		let mut port_id = None;
 		let mut connection_id = None;
-		for event in events {
+		for event in events.iter() {
 			if let Ok(IbcEvent::OpenInitChannel {
 				channel_id: chid,
 				port_id: pid,
@@ -1731,10 +1761,30 @@ where
 				..
 			}) = event
 			{
-				channel_id = chid;
-				port_id = Some(pid);
-				connection_id = Some(conn_id);
+				channel_id = chid.clone();
+				port_id = Some(pid.clone());
+				connection_id = Some(conn_id.clone());
 				break;
+			}
+		}
+
+		if channel_id.is_none() || port_id.is_none() || connection_id.is_none() {
+			let all_events = api
+				.block_events(block.block.header().hash(), None)
+				.map_err(|_| runtime_error_into_rpc_error("[ibc_rpc]: failed to read block events"))?;
+			for event in all_events {
+				if let Ok(IbcEvent::OpenInitChannel {
+					channel_id: chid,
+					port_id: pid,
+					connection_id: conn_id,
+					..
+				}) = event
+				{
+					channel_id = chid;
+					port_id = Some(pid);
+					connection_id = Some(conn_id);
+					break;
+				}
 			}
 		}
 

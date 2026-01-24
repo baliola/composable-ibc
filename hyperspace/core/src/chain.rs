@@ -17,7 +17,8 @@
 use crate::{
 	chains,
 	substrate::{
-		default::DefaultConfig, ComposableConfig, PicassoKusamaConfig, PicassoRococoConfig,
+		default::DefaultConfig, ComposableConfig, EvmTemplateConfig, PicassoKusamaConfig,
+		PicassoRococoConfig,
 	},
 };
 use async_trait::async_trait;
@@ -95,6 +96,7 @@ chains! {
 	Parachain(ParachainClientConfig, ParachainClient<DefaultConfig>),
 	// Dali(ParachainClientConfig, ParachainClient<DaliConfig>),
 	Composable(ParachainClientConfig, ParachainClient<ComposableConfig>),
+	EvmTemplate(ParachainClientConfig, ParachainClient<EvmTemplateConfig>),
 	PicassoRococo(ParachainClientConfig, ParachainClient<PicassoRococoConfig>),
 	PicassoKusama(ParachainClientConfig, ParachainClient<PicassoKusamaConfig>),
 	#[cfg(feature = "cosmos")]

@@ -1,11 +1,9 @@
 use self::parachain_subxt::api::{
 	ibc::calls::types::{Deliver, Transfer},
-	ibc_ping::calls::types::SendPing,
 	runtime_types::{
+		evm_runtime_template::configs::ibc_config::RawMemo,
 		frame_system::{extensions::check_nonce::CheckNonce, EventRecord},
 		pallet_ibc::{events::IbcEvent as MetadataIbcEvent, TransferParams as RawTransferParams},
-		pallet_ibc_ping::SendPingParams as RawSendPingParams,
-		parachain_runtime::RawMemo,
 	},
 	sudo::calls::types::Sudo,
 };
@@ -13,8 +11,7 @@ use super::{unimplemented, DummyBeefyAuthoritySet};
 use crate::{
 	define_any_wrapper, define_event_record, define_events, define_head_data,
 	define_ibc_event_wrapper, define_id, define_para_lifecycle, define_runtime_call,
-	define_runtime_event, define_runtime_storage, define_runtime_transactions,
-	define_send_ping_params, define_transfer_params,
+	define_runtime_event, define_runtime_storage, define_runtime_transactions, define_transfer_params,
 };
 use async_trait::async_trait;
 use codec::{Compact, Decode, Encode};
@@ -64,6 +61,34 @@ pub mod relaychain {
 
 pub type Balance = u128;
 
+#[derive(
+	:: subxt :: ext :: codec :: Decode,
+	:: subxt :: ext :: codec :: Encode,
+	:: subxt :: ext :: scale_decode :: DecodeAsType,
+	:: subxt :: ext :: scale_encode :: EncodeAsType,
+)]
+# [codec (crate = :: subxt :: ext :: codec)]
+#[decode_as_type(crate_path = ":: subxt :: ext :: scale_decode")]
+#[encode_as_type(crate_path = ":: subxt :: ext :: scale_encode")]
+pub struct DummySendPingParamsWrapper<T>(T);
+
+#[derive(
+	:: subxt :: ext :: codec :: Decode,
+	:: subxt :: ext :: codec :: Encode,
+	:: subxt :: ext :: scale_decode :: DecodeAsType,
+	:: subxt :: ext :: scale_encode :: EncodeAsType,
+)]
+# [codec (crate = :: subxt :: ext :: codec)]
+#[decode_as_type(crate_path = ":: subxt :: ext :: scale_decode")]
+#[encode_as_type(crate_path = ":: subxt :: ext :: scale_encode")]
+pub struct FakeSendPingParams;
+
+impl From<SendPingParams> for FakeSendPingParams {
+	fn from(_: SendPingParams) -> Self {
+		Self
+	}
+}
+
 #[derive(Debug, Clone)]
 pub enum DefaultConfig {}
 
@@ -97,8 +122,6 @@ define_runtime_storage!(
 	relaychain::api::storage().babe().epoch_start()
 );
 
-define_send_ping_params!(SendPingParamsWrapper, SendPingParams, RawSendPingParams);
-
 define_transfer_params!(
 	TransferParamsWrapper,
 	TransferParams<AccountId32>,
@@ -114,20 +137,20 @@ define_runtime_transactions!(
 	Deliver,
 	Transfer,
 	Sudo,
-	SendPing,
+	DummySendPingParamsWrapper<FakeSendPingParams>,
 	DefaultParaRuntimeCall,
-	SendPingParams,
+	FakeSendPingParams,
 	TransferParams<AccountId32>,
 	TransferParamsWrapper,
-	SendPingParamsWrapper,
+	DummySendPingParamsWrapper,
 	parachain_subxt::api::runtime_types::pallet_ibc::Any,
 	RawMemo,
 	|x| parachain_subxt::api::tx().ibc().deliver(x),
 	|x, y, z, w| parachain_subxt::api::tx().ibc().transfer(x, y, z, w),
 	|x| parachain_subxt::api::tx().sudo().sudo(x),
-	|x| parachain_subxt::api::tx().ibc_ping().send_ping(x),
+	|_: DummySendPingParamsWrapper<FakeSendPingParams>| unimplemented("ping is not implemented"),
 	|| DefaultParaRuntimeCall(
-		parachain_subxt::api::runtime_types::parachain_runtime::RuntimeCall::Ibc(
+		parachain_subxt::api::runtime_types::evm_runtime_template::RuntimeCall::Ibc(
 			parachain_subxt::api::runtime_types::pallet_ibc::pallet::Call::increase_counters {}
 		)
 	)
@@ -141,19 +164,19 @@ define_event_record!(
 	IbcEventWrapper,
 	parachain_subxt::api::runtime_types::frame_system::Phase,
 	parachain_subxt::api::runtime_types::pallet_ibc::pallet::Event,
-	parachain_subxt::api::runtime_types::parachain_runtime::RuntimeEvent
+	parachain_subxt::api::runtime_types::evm_runtime_template::RuntimeEvent
 );
 
 define_events!(DefaultEvents, parachain_subxt::api::ibc::events::Events, IbcEventWrapper);
 
 define_runtime_event!(
 	DefaultParaRuntimeEvent,
-	parachain_subxt::api::runtime_types::parachain_runtime::RuntimeEvent
+	parachain_subxt::api::runtime_types::evm_runtime_template::RuntimeEvent
 );
 
 define_runtime_call!(
 	DefaultParaRuntimeCall,
-	parachain_subxt::api::runtime_types::parachain_runtime::RuntimeCall,
+	parachain_subxt::api::runtime_types::evm_runtime_template::RuntimeCall,
 	AnyWrapper,
 	parachain_subxt::api::runtime_types::pallet_ibc::pallet::Call
 );

@@ -1716,14 +1716,9 @@ where
 			}
 		}
 
-		let connection_id = connection_id.ok_or_else(|| {
-			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
-		})?;
 		let client_id = client_id.ok_or_else(|| {
 			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
 		})?;
-
-		let connection_id = connection_id;
 
 		let height = (*block.block.header().number()).try_into().map_err(|_| {
 			runtime_error_into_rpc_error("block number should be valid u64")
@@ -1733,12 +1728,17 @@ where
 			String::from_utf8(client_id)
 				.map_err(|_| runtime_error_into_rpc_error("client id should be valid utf8"))?,
 		)?;
-		let connection = connections
-			.into_iter()
-			.find(|connection| connection.id.as_bytes() == connection_id)
-			.ok_or_else(|| {
+		let connection = match connection_id {
+			Some(id) => connections
+				.into_iter()
+				.find(|connection| connection.id.as_bytes() == id)
+				.ok_or_else(|| {
+					runtime_error_into_rpc_error("connection should exist after its creation")
+				})?,
+			None => connections.into_iter().next().ok_or_else(|| {
 				runtime_error_into_rpc_error("connection should exist after its creation")
-			})?;
+			})?,
+		};
 		Ok(connection)
 	}
 
@@ -1788,17 +1788,12 @@ where
 			}
 		}
 
-		let channel_id = channel_id.ok_or_else(|| {
-			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
-		})?;
 		let port_id = port_id.ok_or_else(|| {
 			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
 		})?;
 		let connection_id = connection_id.ok_or_else(|| {
 			runtime_error_into_rpc_error("[ibc_rpc]: Could not find client creation event")
 		})?;
-
-		let channel_id = channel_id;
 
 		let height = (*block.block.header().number()).try_into().map_err(|_| {
 			runtime_error_into_rpc_error("block number should be valid u64")
@@ -1808,13 +1803,22 @@ where
 			String::from_utf8(connection_id)
 				.map_err(|_| runtime_error_into_rpc_error("connection id should be valid utf8"))?,
 		)?;
-		let channel = channels
-			.channels
-			.into_iter()
-			.find(|ch| ch.channel_id.as_bytes() == channel_id && ch.port_id.as_bytes() == port_id)
-			.ok_or_else(|| {
-				runtime_error_into_rpc_error("connection should exist after its creation")
-			})?;
+		let channel = match channel_id {
+			Some(id) => channels
+				.channels
+				.into_iter()
+				.find(|ch| ch.channel_id.as_bytes() == id && ch.port_id.as_bytes() == port_id)
+				.ok_or_else(|| {
+					runtime_error_into_rpc_error("connection should exist after its creation")
+				})?,
+			None => channels
+				.channels
+				.into_iter()
+				.find(|ch| ch.port_id.as_bytes() == port_id)
+				.ok_or_else(|| {
+					runtime_error_into_rpc_error("connection should exist after its creation")
+				})?,
+		};
 		Ok(channel)
 	}
 

@@ -756,7 +756,7 @@ where
 	) -> Result<ConnectionId, Self::Error> {
 		// Query newly created connection Id
 		let TransactionId { ext_hash, block_hash } = tx_id;
-		let identified_connection: IdentifiedConnection = IbcApiClient::<
+		let identified_connection: Result<IdentifiedConnection, Error> = IbcApiClient::<
 			u32,
 			H256,
 			<T as light_client_common::config::Config>::AssetId,
@@ -766,11 +766,47 @@ where
 			ext_hash.into(),
 		)
 		.await
-		.map_err(|e| Error::from(format!("Rpc Error {:?}", e)))?;
+		.map_err(|e| Error::from(format!("Rpc Error {:?}", e)));
 
-		let connection_id = ConnectionId::from_str(&identified_connection.id)
-			.expect("Should have a valid connection id");
-		Ok(connection_id)
+		match identified_connection {
+			Ok(conn) => {
+				let connection_id = ConnectionId::from_str(&conn.id)
+					.expect("Should have a valid connection id");
+				Ok(connection_id)
+			},
+			Err(err) => {
+				log::warn!(
+					"Failed to query connection id from tx hash, falling back to client lookup: {:?}",
+					err
+				);
+				let mut connections = Vec::new();
+				for _ in 0..10 {
+					let header = self
+						.para_client
+						.rpc()
+						.header(None)
+						.await?
+						.ok_or_else(|| Error::from("Failed to fetch latest block header".to_string()))?;
+					let header_num: u64 = header.number().into();
+					let height_u32: u32 = header_num
+						.try_into()
+						.map_err(|_| Error::from("Block number should be valid u32".to_string()))?;
+					connections = self
+						.query_connection_using_client(height_u32, self.client_id().to_string())
+						.await?;
+					if !connections.is_empty() {
+						break;
+					}
+					tokio::time::sleep(std::time::Duration::from_secs(12)).await;
+				}
+				let connection = connections.into_iter().next().ok_or_else(|| {
+					Error::from("No connections found for client".to_string())
+				})?;
+				let connection_id = ConnectionId::from_str(&connection.id)
+					.expect("Should have a valid connection id");
+				Ok(connection_id)
+			},
+		}
 	}
 
 	async fn query_channel_id_from_tx_hash(
@@ -779,7 +815,7 @@ where
 	) -> Result<(ChannelId, PortId), Self::Error> {
 		// Query newly created channel Id
 		let TransactionId { ext_hash, block_hash } = tx_id;
-		let identified_channel: IdentifiedChannel = IbcApiClient::<
+		let identified_channel: Result<IdentifiedChannel, Error> = IbcApiClient::<
 			u32,
 			H256,
 			<T as light_client_common::config::Config>::AssetId,
@@ -789,13 +825,54 @@ where
 			ext_hash.into(),
 		)
 		.await
-		.map_err(|e| Error::from(format!("Rpc Error {:?}", e)))?;
+		.map_err(|e| Error::from(format!("Rpc Error {:?}", e)));
 
-		let channel_id = ChannelId::from_str(&identified_channel.channel_id)
-			.expect("Should have a valid channel id");
-		let port_id =
-			PortId::from_str(&identified_channel.port_id).expect("Should have a valid port id");
-		Ok((channel_id, port_id))
+		match identified_channel {
+			Ok(chan) => {
+				let channel_id = ChannelId::from_str(&chan.channel_id)
+					.expect("Should have a valid channel id");
+				let port_id = PortId::from_str(&chan.port_id)
+					.expect("Should have a valid port id");
+				Ok((channel_id, port_id))
+			},
+			Err(err) => {
+				log::warn!(
+					"Failed to query channel id from tx hash, falling back to connection lookup: {:?}",
+					err
+				);
+				let connection_id = self
+					.connection_id()
+					.ok_or_else(|| Error::from("Connection id should be defined".to_string()))?;
+				let mut channels = QueryChannelsResponse {
+					channels: Vec::new(),
+					pagination: None,
+					height: None,
+				};
+				for _ in 0..10 {
+					let header = self
+						.para_client
+						.rpc()
+						.header(None)
+						.await?
+						.ok_or_else(|| Error::from("Failed to fetch latest block header".to_string()))?;
+					let header_num: u64 = header.number().into();
+					let height = Height::new(self.para_id.into(), header_num);
+					channels = self.query_connection_channels(height, &connection_id).await?;
+					if !channels.channels.is_empty() {
+						break;
+					}
+					tokio::time::sleep(std::time::Duration::from_secs(12)).await;
+				}
+				let channel = channels.channels.into_iter().next().ok_or_else(|| {
+					Error::from("No channels found for connection".to_string())
+				})?;
+				let channel_id = ChannelId::from_str(&channel.channel_id)
+					.expect("Should have a valid channel id");
+				let port_id = PortId::from_str(&channel.port_id)
+					.expect("Should have a valid port id");
+				Ok((channel_id, port_id))
+			},
+		}
 	}
 
 	/// Set the channel whitelist for the relayer task.

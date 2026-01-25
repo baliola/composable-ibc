@@ -192,9 +192,24 @@ impl FromStr for RelayChain {
 pub fn decode_timestamp_extrinsic(ext: &Vec<u8>) -> Result<u64, anyhow::Error> {
 	// Decoding from the [2..] because the timestamp inherent has two extra bytes before the call
 	// that represents the call length and the extrinsic version.
-	let (_, _, timestamp): (u8, u8, Compact<u64>) = codec::Decode::decode(&mut &ext[2..])
-		.map_err(|err| anyhow!("Failed to decode extrinsic: {err}"))?;
-	Ok(timestamp.into())
+	let decode_inner = |bytes: &[u8]| -> Result<u64, anyhow::Error> {
+		if bytes.len() < 2 {
+			return Err(anyhow!("Timestamp extrinsic too short"))
+		}
+		let (_, _, timestamp): (u8, u8, Compact<u64>) =
+			codec::Decode::decode(&mut &bytes[2..])
+				.map_err(|err| anyhow!("Failed to decode extrinsic: {err}"))?;
+		Ok(timestamp.into())
+	};
+
+	match decode_inner(ext) {
+		Ok(ts) => Ok(ts),
+		Err(_) => {
+			let inner: Vec<u8> = codec::Decode::decode(&mut &ext[..])
+				.map_err(|err| anyhow!("Failed to decode extrinsic bytes: {err}"))?;
+			decode_inner(&inner)
+		},
+	}
 }
 
 /// This will verify that the connection delay has elapsed for a given [`ibc::Height`]

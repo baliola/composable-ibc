@@ -108,7 +108,8 @@ impl FinalityProtocol {
 			+ One
 			+ Send
 			+ Sync,
-		<T as subxt::Config>::Header: Decode + Send + Sync + Clone,
+		<T as subxt::Config>::Header:
+			Decode + Send + Sync + Clone + beefy_prover::helpers::HeaderWithExtrinsicsRoot,
 		T::Hash: From<sp_core::H256> + From<[u8; 32]>,
 		sp_core::H256: From<T::Hash>,
 		BTreeMap<H256, ParachainHeaderProofs>:
@@ -147,7 +148,7 @@ where
 	<T as subxt::Config>::Signature: From<MultiSignature> + Send + Sync,
 	<<T as subxt::Config>::Header as Header>::Number:
 		From<u32> + Debug + Display + Ord + sp_runtime::traits::Zero + One,
-	<T as subxt::Config>::Header: Decode,
+	<T as subxt::Config>::Header: Decode + beefy_prover::helpers::HeaderWithExtrinsicsRoot,
 	<T::ExtrinsicParams as ExtrinsicParams<T::Index, T::Hash>>::OtherParams:
 		From<BaseExtrinsicParamsBuilder<T, T::Tip>> + Send + Sync,
 	T::Hash: From<sp_core::H256>,
@@ -380,7 +381,8 @@ where
 		From<BTreeMap<<T as subxt::Config>::Hash, ParachainHeaderProofs>>,
 	<T::ExtrinsicParams as ExtrinsicParams<T::Index, T::Hash>>::OtherParams:
 		From<BaseExtrinsicParamsBuilder<T, T::Tip>> + Send + Sync,
-	<T as subxt::Config>::Header: Decode + Send + Sync + Clone,
+	<T as subxt::Config>::Header:
+		Decode + Send + Sync + Clone + beefy_prover::helpers::HeaderWithExtrinsicsRoot,
 	<T as subxt::Config>::AccountId: Send + Sync,
 	<T as subxt::Config>::Address: Send + Sync,
 {
@@ -451,7 +453,8 @@ where
 		From<BTreeMap<<T as subxt::Config>::Hash, ParachainHeaderProofs>>,
 	<T::ExtrinsicParams as ExtrinsicParams<T::Index, T::Hash>>::OtherParams:
 		From<BaseExtrinsicParamsBuilder<T, T::Tip>> + Send + Sync,
-	<T as subxt::Config>::Header: Decode + Send + Sync + Clone,
+	<T as subxt::Config>::Header:
+		Decode + Send + Sync + Clone + beefy_prover::helpers::HeaderWithExtrinsicsRoot,
 	<T as subxt::Config>::AccountId: Send + Sync,
 	<T as subxt::Config>::Address: Send + Sync,
 {

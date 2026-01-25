@@ -249,7 +249,7 @@ where
 		T::Hash: From<<H::Hasher as subxt::config::Hasher>::Output>,
 		H::Number: finality_grandpa::BlockNumberOps,
 		<<T as subxt::Config>::Header as Header>::Number: One + Clone + Sync + Send,
-		<T as subxt::Config>::Header: Decode + Sync,
+		<T as subxt::Config>::Header: Decode + Sync + beefy_prover::helpers::HeaderWithExtrinsicsRoot,
 	{
 		let mut finality_proof = if let Some(justification) = latest_justification {
 			let justification = GrandpaJustification::<H>::decode(&mut &*justification)?;

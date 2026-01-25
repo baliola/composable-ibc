@@ -226,7 +226,7 @@ where
 	where
 		<<T as Config>::Header as Header>::Number: Ord + sp_runtime::traits::Zero,
 		u32: From<<<T as Config>::Header as Header>::Number>,
-		<T as subxt::Config>::Header: Decode,
+		<T as subxt::Config>::Header: Decode + crate::helpers::HeaderWithExtrinsicsRoot,
 	{
 		let header_numbers = header_numbers.into_iter().map(From::from).collect();
 		let FinalizedParaHeads { block_numbers, raw_finalized_heads: finalized_blocks } =

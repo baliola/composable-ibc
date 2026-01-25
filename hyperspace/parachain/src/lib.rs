@@ -359,7 +359,7 @@ where
 	) -> Result<(Vec<ParachainHeader>, Proof<H256>), Error>
 	where
 		<<T as subxt::Config>::Header as Header>::Number: Ord + sp_runtime::traits::Zero,
-		<T as subxt::Config>::Header: Decode,
+		<T as subxt::Config>::Header: Decode + beefy_prover::helpers::HeaderWithExtrinsicsRoot,
 	{
 		let client_wrapper = Prover {
 			relay_client: self.relay_client.clone(),

@@ -17,11 +17,41 @@ use crate::{error::Error, Crypto};
 use beefy_light_client_primitives::{MerkleHasher, SignatureWithAuthorityIndex};
 use codec::{Decode, Encode};
 use frame_support::sp_runtime::traits::Convert;
-use sp_core::keccak_256;
+use sp_core::{keccak_256, H256};
 use sp_runtime::traits::BlakeTwo256;
+use sp_runtime::{traits::Hash as _, StateVersion};
 use sp_trie::{generate_trie_proof, TrieDBMutBuilder, TrieMut};
 use std::{collections::BTreeMap, sync::Arc};
-use subxt::{Config, OnlineClient};
+use subxt::{
+	config::{substrate::SubstrateHeader, Hasher},
+	Config, OnlineClient,
+};
+
+/// Provides access to the extrinsics root for a header type.
+pub trait HeaderWithExtrinsicsRoot {
+	/// Returns the header's extrinsics root as H256.
+	fn extrinsics_root(&self) -> H256;
+}
+
+impl<N, H> HeaderWithExtrinsicsRoot for SubstrateHeader<N, H>
+where
+	N: Copy + Into<subxt::config::substrate::U256> + TryFrom<subxt::config::substrate::U256>,
+	H: Hasher<Output = H256>,
+{
+	fn extrinsics_root(&self) -> H256 {
+		self.extrinsics_root
+	}
+}
+
+impl<N, H> HeaderWithExtrinsicsRoot for sp_runtime::generic::Header<N, H>
+where
+	N: Copy + Into<sp_core::U256> + TryFrom<sp_core::U256>,
+	H: sp_runtime::traits::Hash<Output = H256>,
+{
+	fn extrinsics_root(&self) -> H256 {
+		self.extrinsics_root
+	}
+}
 
 /// Holds the timestamp inherent alongside a merkle-patricia trie proof of its existence in a given
 /// block.
@@ -60,7 +90,10 @@ pub struct ParaHeadsProof {
 pub async fn fetch_timestamp_extrinsic_with_proof<T: Config>(
 	client: &OnlineClient<T>,
 	block_hash: Option<T::Hash>,
-) -> Result<TimeStampExtWithProof, Error> {
+) -> Result<TimeStampExtWithProof, Error>
+where
+	T::Header: HeaderWithExtrinsicsRoot,
+{
 	let block = match block_hash {
 		Some(hash) => client.blocks().at(hash).await?,
 		None => client.blocks().at_latest().await?,
@@ -82,7 +115,7 @@ pub async fn fetch_timestamp_extrinsic_with_proof<T: Config>(
 		all_extrinsics.push(bytes);
 	}
 
-	let timestamp_ext = timestamp_ext.ok_or_else(|| {
+	let timestamp_ext_bytes = timestamp_ext.ok_or_else(|| {
 		Error::Custom("[get_parachain_headers] Timestamp extrinsic not found".to_string())
 	})?;
 	let timestamp_index = timestamp_index.ok_or_else(|| {
@@ -93,13 +126,26 @@ pub async fn fetch_timestamp_extrinsic_with_proof<T: Config>(
 		if all_extrinsics.is_empty() {
 			return Err(From::from("Block has no extrinsics".to_string()))
 		}
-		let mut db = sp_trie::MemoryDB::<BlakeTwo256>::default();
 
+		let header_root = block.header().extrinsics_root();
+		let encoded_extrinsics =
+			all_extrinsics.iter().map(|ext| ext.encode()).collect::<Vec<_>>();
+		let root_raw = BlakeTwo256::ordered_trie_root(all_extrinsics.clone(), StateVersion::V0);
+		let root_encoded = BlakeTwo256::ordered_trie_root(encoded_extrinsics.clone(), StateVersion::V0);
+		let (proof_extrinsics, timestamp_ext) = if root_raw == header_root {
+			(all_extrinsics, timestamp_ext_bytes.clone())
+		} else if root_encoded == header_root {
+			(encoded_extrinsics, timestamp_ext_bytes.encode())
+		} else {
+			return Err(From::from("Extrinsics root mismatch".to_string()))
+		};
+
+		let mut db = sp_trie::MemoryDB::<BlakeTwo256>::default();
 		let root = {
 			let mut root = Default::default();
 			let mut trie =
 				<TrieDBMutBuilder<sp_trie::LayoutV0<BlakeTwo256>>>::new(&mut db, &mut root).build();
-			for (i, ext) in all_extrinsics.into_iter().enumerate() {
+			for (i, ext) in proof_extrinsics.into_iter().enumerate() {
 				let key = codec::Compact(i as u32).encode();
 				trie.insert(&key, &ext)?;
 			}

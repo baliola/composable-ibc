@@ -96,7 +96,8 @@ where
 		+ Send
 		+ Sync
 		+ Clone,
-	<T as subxt::Config>::Header: Decode + Send + Sync + Clone,
+	<T as subxt::Config>::Header:
+		Decode + Send + Sync + Clone + beefy_prover::helpers::HeaderWithExtrinsicsRoot,
 	T::Hash: From<sp_core::H256> + From<[u8; 32]>,
 	sp_core::H256: From<T::Hash>,
 	BTreeMap<sp_core::H256, ParachainHeaderProofs>:

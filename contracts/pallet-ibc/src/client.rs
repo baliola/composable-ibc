@@ -22,6 +22,7 @@ use ibc::{
 	timestamp::Timestamp,
 	Height,
 };
+use sp_io::hashing::keccak_256;
 use sp_runtime::SaturatedConversion;
 use tendermint_proto::Protobuf;
 
@@ -231,12 +232,28 @@ where
 			let extrinsic_root = <[u8; 32]>::try_from(header.extrinsics_root().as_ref())
 				.expect("header has been verified; qed");
 			let key = codec::Compact(connection_proof.extrinsic_index).encode();
-			sp_trie::verify_trie_proof::<LayoutV0<BlakeTwo256>, _, _, _>(
+			let verify_result = sp_trie::verify_trie_proof::<LayoutV0<BlakeTwo256>, _, _, _>(
 				&H256::from(extrinsic_root),
 				proof,
-				&vec![(key, Some(ext))],
-			)
-			.map_err(|_err| {
+				&vec![(key.clone(), Some(ext))],
+			);
+			if verify_result.is_err() {
+				if log::log_enabled!(log::Level::Debug) {
+					let ext_hash = keccak_256(ext);
+					let proof_hash = keccak_256(&proof.concat());
+					log::debug!(
+						target: "pallet_ibc",
+						"[host_consensus_state] invalid extrinsic proof: index={:?} ext_len={} proof_len={} ext_hash=0x{} proof_hash=0x{} root={:?}",
+						connection_proof.extrinsic_index,
+						ext.len(),
+						proof.len(),
+						hex::encode(ext_hash),
+						hex::encode(proof_hash),
+						extrinsic_root
+					);
+				}
+			}
+			verify_result.map_err(|_err| {
 				ICS02Error::implementation_specific(format!("Invalid extrinsic proof"))
 			})?;
 

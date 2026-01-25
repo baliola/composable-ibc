@@ -20,7 +20,7 @@ use frame_support::sp_runtime::traits::Convert;
 use sp_core::{keccak_256, H256};
 use sp_runtime::traits::BlakeTwo256;
 use sp_runtime::{traits::Hash as _, StateVersion};
-use sp_trie::{generate_trie_proof, TrieDBMutBuilder, TrieMut};
+use sp_trie::{generate_trie_proof, LayoutV0, TrieDBMutBuilder, TrieMut};
 use std::{collections::BTreeMap, sync::Arc};
 use subxt::{
 	config::{substrate::SubstrateHeader, Hasher},
@@ -131,32 +131,74 @@ where
 		let encoded_extrinsics =
 			all_extrinsics.iter().map(|ext| ext.encode()).collect::<Vec<_>>();
 		let root_raw = BlakeTwo256::ordered_trie_root(all_extrinsics.clone(), StateVersion::V0);
-		let root_encoded = BlakeTwo256::ordered_trie_root(encoded_extrinsics.clone(), StateVersion::V0);
-		let (proof_extrinsics, timestamp_ext) = if root_raw == header_root {
-			(all_extrinsics, timestamp_ext_bytes.clone())
-		} else if root_encoded == header_root {
-			(encoded_extrinsics, timestamp_ext_bytes.encode())
+		let root_encoded =
+			BlakeTwo256::ordered_trie_root(encoded_extrinsics.clone(), StateVersion::V0);
+
+		let build_proof = |proof_extrinsics: Vec<Vec<u8>>,
+		                   timestamp_ext: Vec<u8>|
+		 -> Result<(Vec<u8>, Vec<Vec<u8>>, H256), Error> {
+			let mut db = sp_trie::MemoryDB::<BlakeTwo256>::default();
+			let root = {
+				let mut root = Default::default();
+				let mut trie =
+					<TrieDBMutBuilder<LayoutV0<BlakeTwo256>>>::new(&mut db, &mut root).build();
+				for (i, ext) in proof_extrinsics.into_iter().enumerate() {
+					let key = codec::Compact(i as u32).encode();
+					trie.insert(&key, &ext)?;
+				}
+				*trie.root()
+			};
+			let key = codec::Compact::<u32>(timestamp_index).encode();
+			let extrinsic_proof =
+				generate_trie_proof::<LayoutV0<BlakeTwo256>, _, _, _>(&db, root, vec![&key])?;
+			Ok((timestamp_ext, extrinsic_proof, root))
+		};
+
+		let raw_candidate = build_proof(all_extrinsics, timestamp_ext_bytes.clone())?;
+		let encoded_candidate = build_proof(encoded_extrinsics, timestamp_ext_bytes.encode())?;
+
+		let key = codec::Compact::<u32>(timestamp_index).encode();
+		let verify_candidate = |candidate: &(Vec<u8>, Vec<Vec<u8>>, H256)| {
+			sp_trie::verify_trie_proof::<LayoutV0<BlakeTwo256>, _, _, _>(
+				&header_root,
+				&candidate.1,
+				&vec![(key.clone(), Some(candidate.0.clone()))],
+			)
+		};
+
+		let raw_ok = root_raw == header_root && verify_candidate(&raw_candidate).is_ok();
+		let encoded_ok =
+			root_encoded == header_root && verify_candidate(&encoded_candidate).is_ok();
+
+		if std::env::var("IBC_DEBUG_PROOFS").is_ok() {
+			let raw_ext_hash = keccak_256(&raw_candidate.0);
+			let raw_proof_hash = keccak_256(&raw_candidate.1.concat());
+			let enc_ext_hash = keccak_256(&encoded_candidate.0);
+			let enc_proof_hash = keccak_256(&encoded_candidate.1.concat());
+			eprintln!(
+				"[ibc-debug] header_root={:?} root_raw={:?} root_encoded={:?} raw_ok={} encoded_ok={} timestamp_index={} raw_ext_len={} encoded_ext_len={} raw_ext_hash=0x{} raw_proof_hash=0x{} enc_ext_hash=0x{} enc_proof_hash=0x{}",
+				header_root,
+				root_raw,
+				root_encoded,
+				raw_ok,
+				encoded_ok,
+				timestamp_index,
+				raw_candidate.0.len(),
+				encoded_candidate.0.len(),
+				hex::encode(raw_ext_hash),
+				hex::encode(raw_proof_hash),
+				hex::encode(enc_ext_hash),
+				hex::encode(enc_proof_hash)
+			);
+		}
+
+		if raw_ok {
+			(raw_candidate.0, raw_candidate.1)
+		} else if encoded_ok {
+			(encoded_candidate.0, encoded_candidate.1)
 		} else {
 			return Err(From::from("Extrinsics root mismatch".to_string()))
-		};
-
-		let mut db = sp_trie::MemoryDB::<BlakeTwo256>::default();
-		let root = {
-			let mut root = Default::default();
-			let mut trie =
-				<TrieDBMutBuilder<sp_trie::LayoutV0<BlakeTwo256>>>::new(&mut db, &mut root).build();
-			for (i, ext) in proof_extrinsics.into_iter().enumerate() {
-				let key = codec::Compact(i as u32).encode();
-				trie.insert(&key, &ext)?;
-			}
-			*trie.root()
-		};
-		let key = codec::Compact::<u32>(timestamp_index).encode();
-
-		let extrinsic_proof =
-			generate_trie_proof::<sp_trie::LayoutV0<BlakeTwo256>, _, _, _>(&db, root, vec![&key])?;
-
-		(timestamp_ext, extrinsic_proof)
+		}
 	};
 
 	Ok(TimeStampExtWithProof { ext, proof, index: timestamp_index })

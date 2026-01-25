@@ -68,6 +68,17 @@ pub struct Any {
 	pub value: Vec<u8>,
 }
 
+#[derive(Clone, PartialEq, Eq, Encode, Decode, RuntimeDebug, TypeInfo)]
+pub struct InvalidExtrinsicProof {
+	pub height: u32,
+	pub extrinsic_index: u32,
+	pub ext_len: u32,
+	pub proof_len: u32,
+	pub ext_hash: [u8; 32],
+	pub proof_hash: [u8; 32],
+	pub root: [u8; 32],
+}
+
 impl From<ibc_proto::google::protobuf::Any> for Any {
 	fn from(any: ibc_proto::google::protobuf::Any) -> Self {
 		Self { type_url: any.type_url, value: any.value }
@@ -452,6 +463,11 @@ pub mod pallet {
 	pub type PendingRecvPacketSeqs<T: Config> =
 		StorageMap<_, Blake2_128Concat, (Vec<u8>, Vec<u8>), (BTreeSet<u64>, u64), ValueQuery>;
 
+	/// Latest invalid extrinsic proof details for debugging.
+	#[pallet::storage]
+	pub type LastInvalidExtrinsicProof<T: Config> =
+		StorageValue<_, InvalidExtrinsicProof, OptionQuery>;
+
 	#[cfg_attr(feature = "std", derive(Serialize, Deserialize))]
 	pub struct AssetConfig<AssetId> {
 		pub id: AssetId,
@@ -487,6 +503,16 @@ pub mod pallet {
 		/// Events emitted by the ibc subsystem
 		Events {
 			events: Vec<Result<events::IbcEvent, errors::IbcError>>,
+		},
+		/// Debug event for invalid extrinsic proofs in host consensus verification.
+		InvalidExtrinsicProof {
+			height: u32,
+			extrinsic_index: u32,
+			ext_len: u32,
+			proof_len: u32,
+			ext_hash: [u8; 32],
+			proof_hash: [u8; 32],
+			root: [u8; 32],
 		},
 		/// An Ibc token transfer has been started
 		TokenTransferInitiated {

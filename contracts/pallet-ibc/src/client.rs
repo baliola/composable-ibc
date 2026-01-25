@@ -238,9 +238,28 @@ where
 				&vec![(key.clone(), Some(ext))],
 			);
 			if verify_result.is_err() {
+				let ext_hash = keccak_256(ext);
+				let proof_hash = keccak_256(&proof.concat());
+				let record = InvalidExtrinsicProof {
+					height,
+					extrinsic_index: connection_proof.extrinsic_index,
+					ext_len: ext.len() as u32,
+					proof_len: proof.len() as u32,
+					ext_hash,
+					proof_hash,
+					root: extrinsic_root,
+				};
+				LastInvalidExtrinsicProof::<T>::put(record);
+				Pallet::<T>::deposit_event(Event::<T>::InvalidExtrinsicProof {
+					height,
+					extrinsic_index: connection_proof.extrinsic_index,
+					ext_len: ext.len() as u32,
+					proof_len: proof.len() as u32,
+					ext_hash,
+					proof_hash,
+					root: extrinsic_root,
+				});
 				if log::log_enabled!(log::Level::Debug) {
-					let ext_hash = keccak_256(ext);
-					let proof_hash = keccak_256(&proof.concat());
 					log::debug!(
 						target: "pallet_ibc",
 						"[host_consensus_state] invalid extrinsic proof: index={:?} ext_len={} proof_len={} ext_hash=0x{} proof_hash=0x{} root={:?}",

@@ -625,7 +625,10 @@ pub async fn query_undelivered_sequences(
 			.query_next_sequence_recv(sink_height, &counterparty_port_id, &counterparty_channel_id)
 			.await?
 			.next_sequence_receive;
-		seqs.into_iter().filter(|seq| *seq > next_seq_recv).collect()
+		// Ordered channels must relay the packet at `next_seq_recv` first.
+		// Using `>` skips sequence 1 when `next_seq_recv == 1`, which causes
+		// packet-1 timeout loops and breaks ordered delivery.
+		seqs.into_iter().filter(|seq| *seq >= next_seq_recv).collect()
 	};
 
 	Ok(undelivered_sequences)

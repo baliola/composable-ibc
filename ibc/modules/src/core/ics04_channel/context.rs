@@ -20,7 +20,7 @@ use num_traits::float::FloatCore;
 use crate::{
 	core::{
 		ics04_channel::{
-			channel::ChannelEnd,
+			channel::{ChannelEnd, Order, State},
 			commitment::{AcknowledgementCommitment, PacketCommitment},
 			error::Error,
 			handler::{recv_packet::RecvPacketResult, ChannelIdState, ChannelResult},
@@ -137,7 +137,28 @@ pub trait ChannelKeeper: ChannelReader {
 			// Initialize send, recv, and ack sequence numbers.
 			self.store_next_sequence_send((result.port_id.clone(), result.channel_id), 1.into())?;
 			self.store_next_sequence_recv((result.port_id.clone(), result.channel_id), 1.into())?;
-			self.store_next_sequence_ack((result.port_id, result.channel_id), 1.into())?;
+			self.store_next_sequence_ack((result.port_id.clone(), result.channel_id), 1.into())?;
+		}
+
+		// Some relayer flows can reuse a preallocated channel id during handshake. For ordered
+		// channels we still need these sequence keys to exist, otherwise timeout/recv proofs for
+		// `nextSequenceRecv` fail with `got: None`.
+		let should_init_ordered_sequences = result.channel_end.order_matches(&Order::Ordered) &&
+			(result.channel_end.state_matches(&State::Init) ||
+				result.channel_end.state_matches(&State::TryOpen) ||
+				result.channel_end.state_matches(&State::Open));
+
+		if should_init_ordered_sequences {
+			let key = (result.port_id.clone(), result.channel_id);
+			if self.get_next_sequence_send(&key).is_err() {
+				self.store_next_sequence_send((result.port_id.clone(), result.channel_id), 1.into())?;
+			}
+			if self.get_next_sequence_recv(&key).is_err() {
+				self.store_next_sequence_recv((result.port_id.clone(), result.channel_id), 1.into())?;
+			}
+			if self.get_next_sequence_ack(&key).is_err() {
+				self.store_next_sequence_ack((result.port_id, result.channel_id), 1.into())?;
+			}
 		}
 
 		Ok(())

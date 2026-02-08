@@ -1,5 +1,6 @@
 use crate::{
 	ics20_fee::FlatFeeConverter,
+	ics23::{next_seq_ack::NextSequenceAck, next_seq_recv::NextSequenceRecv, next_seq_send::NextSequenceSend},
 	light_clients::{AnyClientState, AnyConsensusState},
 	mock::*,
 	routing::Context,
@@ -36,6 +37,7 @@ use ibc::{
 		ics04_channel::{
 			channel::{ChannelEnd, Counterparty as ChanCounterParty, Order, State},
 			context::{ChannelKeeper, ChannelReader},
+			handler::{ChannelIdState, ChannelResult},
 			msgs::{
 				acknowledgement::{Acknowledgement, MsgAcknowledgement},
 				recv_packet::MsgRecvPacket,
@@ -113,6 +115,40 @@ fn setup_client_and_consensus_state(port_id: PortId) {
 	ctx.store_channel((port_id.clone(), channel_id), &channel_end).unwrap();
 	ctx.store_next_sequence_send((port_id.clone(), channel_id), 1.into()).unwrap();
 	ctx.store_next_sequence_recv((port_id, channel_id), 1.into()).unwrap()
+}
+
+#[test]
+fn ordered_channel_reused_id_initializes_sequence_keys() {
+	new_test_ext().execute_with(|| {
+		let mut ctx = Context::<Test>::default();
+		let port_id = PortId::from_str("user-registry").unwrap();
+		let channel_id = ChannelId::new(0);
+
+		let channel_end = ChannelEnd::new(
+			State::Open,
+			Order::Ordered,
+			ChanCounterParty::new(port_id.clone(), Some(ChannelId::new(1))),
+			vec![ConnectionId::new(0)],
+			ChanVersion::new("user-registry-1".to_string()),
+		);
+
+		let result = ChannelResult {
+			port_id: port_id.clone(),
+			channel_id,
+			channel_id_state: ChannelIdState::Reused,
+			channel_end,
+		};
+
+		assert_eq!(NextSequenceSend::<Test>::get(port_id.clone(), channel_id), None);
+		assert_eq!(NextSequenceRecv::<Test>::get(port_id.clone(), channel_id), None);
+		assert_eq!(NextSequenceAck::<Test>::get(port_id.clone(), channel_id), None);
+
+		ctx.store_channel_result(result).unwrap();
+
+		assert_eq!(NextSequenceSend::<Test>::get(port_id.clone(), channel_id), Some(1));
+		assert_eq!(NextSequenceRecv::<Test>::get(port_id.clone(), channel_id), Some(1));
+		assert_eq!(NextSequenceAck::<Test>::get(port_id, channel_id), Some(1));
+	});
 }
 
 // Create a client and initialize a connection

@@ -156,11 +156,73 @@ impl WeightInfo for () {
 
 pub struct WeightRouter<T: Config>(PhantomData<T>);
 
+#[derive(Default)]
+struct UserRegistryWeightHandler;
+
+impl CallbackWeight for UserRegistryWeightHandler {
+	fn on_chan_open_init(&self) -> Weight {
+		Weight::default()
+	}
+
+	fn on_chan_open_try(&self) -> Weight {
+		Weight::default()
+	}
+
+	fn on_chan_open_ack(
+		&self,
+		_port_id: &ibc::core::ics24_host::identifier::PortId,
+		_channel_id: &ibc::core::ics24_host::identifier::ChannelId,
+	) -> Weight {
+		Weight::default()
+	}
+
+	fn on_chan_open_confirm(
+		&self,
+		_port_id: &ibc::core::ics24_host::identifier::PortId,
+		_channel_id: &ibc::core::ics24_host::identifier::ChannelId,
+	) -> Weight {
+		Weight::default()
+	}
+
+	fn on_chan_close_init(
+		&self,
+		_port_id: &ibc::core::ics24_host::identifier::PortId,
+		_channel_id: &ibc::core::ics24_host::identifier::ChannelId,
+	) -> Weight {
+		Weight::default()
+	}
+
+	fn on_chan_close_confirm(
+		&self,
+		_port_id: &ibc::core::ics24_host::identifier::PortId,
+		_channel_id: &ibc::core::ics24_host::identifier::ChannelId,
+	) -> Weight {
+		Weight::default()
+	}
+
+	fn on_recv_packet(&self, _packet: &ibc::core::ics04_channel::packet::Packet) -> Weight {
+		Weight::default()
+	}
+
+	fn on_acknowledgement_packet(
+		&self,
+		_packet: &ibc::core::ics04_channel::packet::Packet,
+		_acknowledgement: &ibc::core::ics04_channel::msgs::acknowledgement::Acknowledgement,
+	) -> Weight {
+		Weight::default()
+	}
+
+	fn on_timeout_packet(&self, _packet: &ibc::core::ics04_channel::packet::Packet) -> Weight {
+		Weight::default()
+	}
+}
+
 impl<T: Config> WeightRouter<T> {
 	pub fn get_weight(port_id: &str) -> Option<Box<dyn CallbackWeight>> {
 		match port_id {
 			#[allow(clippy::box_default)]
 			ibc::applications::transfer::PORT_ID_STR => Some(Box::new(ics20::WeightHandler::<T>::default())),
+			"user-registry" => Some(Box::new(UserRegistryWeightHandler)),
 			_ => None,
 		}
 	}

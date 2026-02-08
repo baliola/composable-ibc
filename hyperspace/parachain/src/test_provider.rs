@@ -153,6 +153,7 @@ where
 		From<TransferParams<AccountId32>>,
 	<<T as light_client_common::config::Config>::Tx as RuntimeTransactions>::SendPingParams:
 		From<SendPingParams>,
+		<T as subxt::Config>::Header: beefy_prover::helpers::HeaderWithExtrinsicsRoot,
 {
 	async fn send_transfer(&self, transfer: MsgTransfer<PrefixedCoin>) -> Result<(), Self::Error> {
 		let account_id = AccountId32::from_ss58check(transfer.receiver.as_ref())

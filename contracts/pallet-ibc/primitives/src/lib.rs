@@ -416,31 +416,31 @@ pub trait CallbackWeight {
 
 impl CallbackWeight for () {
 	fn on_chan_open_init(&self) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 
 	fn on_chan_open_try(&self) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 
 	fn on_chan_open_ack(&self, _port_id: &PortId, _channel_id: &ChannelId) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 
 	fn on_chan_open_confirm(&self, _port_id: &PortId, _channel_id: &ChannelId) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 
 	fn on_chan_close_init(&self, _port_id: &PortId, _channel_id: &ChannelId) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 
 	fn on_chan_close_confirm(&self, _port_id: &PortId, _channel_id: &ChannelId) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 
 	fn on_recv_packet(&self, _packet: &Packet) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 
 	fn on_acknowledgement_packet(
@@ -448,11 +448,11 @@ impl CallbackWeight for () {
 		_packet: &Packet,
 		_acknowledgement: &Acknowledgement,
 	) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 
 	fn on_timeout_packet(&self, _packet: &Packet) -> Weight {
-		Weight::MAX
+		Weight::default()
 	}
 }
 

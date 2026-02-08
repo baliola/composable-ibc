@@ -337,6 +337,13 @@ where
 
 		if err_str.contains("MaxSlotsExceeded") {
 			self.common_state.rpc_call_delay = self.common_state.rpc_call_delay * 2;
+		} else if err_str.contains("UnknownBlock") || err_str.contains("State already discarded") {
+			log::warn!(
+				target: "hyperspace",
+				"Detected pruned-state RPC error, reconnecting and backing off: {err_str}"
+			);
+			self.reconnect().await?;
+			self.common_state.rpc_call_delay = self.common_state.rpc_call_delay * 2;
 		} else if err_str.contains("RestartNeeded") || err_str.contains("restart required") {
 			self.reconnect().await?;
 			self.common_state.rpc_call_delay = self.common_state.rpc_call_delay * 2;

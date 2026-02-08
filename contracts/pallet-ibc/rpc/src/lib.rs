@@ -460,6 +460,13 @@ fn runtime_error_into_rpc_error(e: impl std::fmt::Display) -> RpcError {
 	)))
 }
 
+fn is_pruned_block_error(message: &str) -> bool {
+	let msg = message.to_ascii_lowercase();
+	msg.contains("unknownblock") ||
+		msg.contains("unknown block") ||
+		msg.contains("state already discarded")
+}
+
 /// An implementation of IBC specific RPC methods.
 pub struct IbcRpcHandler<C, B, AssetId> {
 	client: Arc<C>,
@@ -1829,26 +1836,63 @@ where
 		let api = self.client.runtime_api();
 		let mut events = HashMap::new();
 		for block_number_or_hash in block_numbers {
+			let block_key = block_number_or_hash.to_string();
 			let at = match block_number_or_hash {
 				BlockNumberOrHash::Hash(block_hash) => BlockId::Hash(block_hash),
 				BlockNumberOrHash::Number(block_number) => BlockId::Number(block_number.into()),
 			};
-			let hash_at = self
-				.client
-				.block_hash_from_id(&at)
-				.map_err(|_| RpcError::Custom("Unknown block".into()))?
-				.ok_or_else(|| RpcError::Custom("Unknown block".into()))?;
+			let hash_at = match self.client.block_hash_from_id(&at) {
+				Ok(Some(hash)) => hash,
+				Ok(None) => {
+					log::warn!(
+						target: "ibc_rpc",
+						"[ibc_rpc]: skipping pruned/unknown block while querying events: {}",
+						block_key
+					);
+					continue
+				},
+				Err(e) => {
+					let msg = format!("{e:?}");
+					if is_pruned_block_error(&msg) {
+						log::warn!(
+							target: "ibc_rpc",
+							"[ibc_rpc]: skipping pruned block while querying events: {} ({})",
+							block_key,
+							msg
+						);
+						continue
+					}
+					return Err(runtime_error_into_rpc_error(format!(
+						"[ibc_rpc]: failed to resolve block hash: {msg}"
+					)))
+				},
+			};
 
-			let temp = api.block_events(hash_at, None).map_err(|_| {
-				runtime_error_into_rpc_error("[ibc_rpc]: failed to read block events")
-			})?;
+			let temp = match api.block_events(hash_at, None) {
+				Ok(temp) => temp,
+				Err(e) => {
+					let msg = format!("{e:?}");
+					if is_pruned_block_error(&msg) {
+						log::warn!(
+							target: "ibc_rpc",
+							"[ibc_rpc]: skipping pruned block events read: {} ({})",
+							block_key,
+							msg
+						);
+						continue
+					}
+					return Err(runtime_error_into_rpc_error(format!(
+						"[ibc_rpc]: failed to read block events: {msg}"
+					)))
+				},
+			};
 			let temp = temp
 				.into_iter()
 				.filter_map(|event| {
 					filter_map_pallet_event::<C, Block, AssetId>(hash_at, &api, event.ok()?)
 				})
 				.collect();
-			events.insert(block_number_or_hash.to_string(), temp);
+			events.insert(block_key, temp);
 		}
 		Ok(events)
 	}

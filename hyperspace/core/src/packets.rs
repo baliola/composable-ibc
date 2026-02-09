@@ -79,20 +79,20 @@ pub async fn query_ready_and_timed_out_packets(
 			// this can happen in case the channel is not yet created
 			Err(e) => {
 				log::warn!(target: "hyperspace", "Failed to query channel end for chain {}, channel {}/{}: {:?}", source.name(), channel_id, port_id, e);
-				continue
+				continue;
 			},
 		};
 		let source_channel_end = match source_channel_response.channel.map(ChannelEnd::try_from) {
 			Some(Ok(source_channel)) => source_channel,
 			_ => {
 				log::warn!(target: "hyperspace", "ChannelEnd not found for {:?}/{:?}", channel_id, port_id.clone());
-				continue
+				continue;
 			},
 		};
 		// we're only interested in open or closed channels
 		if !matches!(source_channel_end.state, State::Open | State::Closed) {
 			log::trace!(target: "hyperspace", "Skipping channel {:?}/{:?} because it is not open or closed", channel_id, port_id.clone());
-			continue
+			continue;
 		}
 		let connection_id = source_channel_end
 			.connection_hops
@@ -122,7 +122,7 @@ pub async fn query_ready_and_timed_out_packets(
 			Err(e) => {
 				// this can happen in case the channel is not yet created
 				log::warn!(target: "hyperspace", "Failed to query channel end for chain {}, channel {}/{}: {:?}", sink.name(), channel_id, port_id, e);
-				continue
+				continue;
 			},
 		};
 
@@ -130,7 +130,7 @@ pub async fn query_ready_and_timed_out_packets(
 			Some(Ok(sink_channel)) => sink_channel,
 			_ => {
 				log::warn!(target: "hyperspace", "ChannelEnd not found for {:?}/{:?}", channel_id, port_id.clone());
-				continue
+				continue;
 			},
 		};
 
@@ -204,6 +204,7 @@ pub async fn query_ready_and_timed_out_packets(
 		let mut recv_packets_join_set: JoinSet<Result<_, anyhow::Error>> = JoinSet::new();
 		let source = Arc::new(source.clone());
 		let sink = Arc::new(sink.clone());
+		let is_transfer_port = port_id.as_str() == "transfer";
 		let timeout_packets_count = Arc::new(AtomicUsize::new(0));
 		let send_packets_count = Arc::new(AtomicUsize::new(0));
 		for send_packets in send_packets.chunks(PROCESS_PACKETS_BATCH_SIZE) {
@@ -351,16 +352,27 @@ pub async fn query_ready_and_timed_out_packets(
 
 					let list = &source.common_state().skip_tokens_list;
 
-					let decoded_dara: PacketData = serde_json::from_str(&String::from_utf8_lossy(packet.data.as_ref())).map_err(|e| {
-						Error::Custom(format!(
-						"Failed to decode packet data for packet {:?}: {:?}",
-						packet, e
-						))
-					})?;
+					// Skip-token filtering is only defined for ICS20 transfer packets.
+					// App-specific ports (like `user-registry`) can carry arbitrary SCALE bytes.
+					if is_transfer_port && !list.is_empty() {
+						let decoded_data: PacketData = serde_json::from_slice(packet.data.as_ref())
+							.map_err(|e| {
+								Error::Custom(format!(
+									"Failed to decode packet data for packet {:?}: {:?}",
+									packet, e
+								))
+							})?;
 
-					if list.iter().any(|skiped_denom| decoded_dara.token.denom.base_denom.as_str() == skiped_denom) {
-						log::info!(target: "hyperspace", "Skipping packet with ignored token: {:?}", packet);
-						return Ok(None)
+						if list.iter().any(|skiped_denom| {
+							decoded_data.token.denom.base_denom.as_str() == skiped_denom
+						}) {
+							log::info!(
+								target: "hyperspace",
+								"Skipping packet with ignored token: {:?}",
+								packet
+							);
+							return Ok(None)
+						}
 					}
 
 					let msg = construct_recv_message(&**source, &**sink, packet, proof_height).await?;
@@ -390,7 +402,7 @@ pub async fn query_ready_and_timed_out_packets(
 		// Get acknowledgement messages
 		if source_channel_end.state == State::Closed {
 			log::trace!(target: "hyperspace", "Skipping acknowledgements for channel {:?} as channel is closed on source", channel_id);
-			continue
+			continue;
 		}
 
 		// query acknowledgements that are waiting for connection delay.
